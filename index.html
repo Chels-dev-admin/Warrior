@@ -226,6 +226,23 @@ const LIFTS=[['sq','Back squat'],['dl','Deadlift'],['ohp','Overhead press'],['ht
 const defaults=()=>({programStart:'',cycleLen:28,periodLen:5,periods:[],hormonal:false});
 let settings=defaults(),days={},cur=today(),view='today';
 try{const raw=localStorage.getItem('wg-log');if(raw){const o=JSON.parse(raw);settings=Object.assign(defaults(),o.settings||{});days=o.days||{}}}catch(e){}
+function clean(){
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x),isoOk=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
+  if(!obj(settings))settings=defaults();
+  settings=Object.assign(defaults(),settings);
+  settings.periods=[...new Set((Array.isArray(settings.periods)?settings.periods:[]).filter(isoOk))];
+  if(settings.programStart&&!isoOk(settings.programStart))settings.programStart='';
+  ['meals','recipes'].forEach(k=>{if(settings[k]!=null)settings[k]=(Array.isArray(settings[k])?settings[k]:[]).filter(obj)});
+  if(!obj(days))days={};
+  for(const d of Object.keys(days)){
+    const v=days[d];if(!isoOk(d)||!obj(v)){delete days[d];continue}
+    if(v.food!=null)v.food=(Array.isArray(v.food)?v.food:[]).filter(obj);
+    if(v.sym!=null)v.sym=(Array.isArray(v.sym)?v.sym:[]).filter(x=>typeof x==='string');
+    ['ex','chk'].forEach(k=>{if(v[k]!=null&&!obj(v[k]))delete v[k]});
+    if(obj(v.ex))for(const e of Object.keys(v.ex))if(!obj(v.ex[e]))delete v.ex[e];
+  }
+}
+try{clean()}catch(e){settings=defaults();days={}}
 const persistLocal=()=>{try{localStorage.setItem('wg-log',JSON.stringify({settings,days}))}catch(e){}};
 const day=d=>days[d]||(days[d]={});
 const store={mode:'local',db:null,col:null};
@@ -458,7 +475,13 @@ function vSetup(){
 }
 function render(){
   pendingRender=false;
-  $('#app').innerHTML=view==='today'?vToday():view==='progress'?vProgress():vSetup();
+  let html;
+  try{html=view==='today'?vToday():view==='progress'?vProgress():vSetup()}
+  catch(err){
+    try{clean();persistLocal();html=view==='today'?vToday():view==='progress'?vProgress():vSetup()}
+    catch(err2){html=`<main class="wrap" style="padding-top:24px"><section class="card"><h2>This page couldn't load</h2><p>Your log is still saved on this phone. Download a backup first, then try Back to today. If it still won't load, send Claude the message below.</p><p class="meta" style="word-break:break-word">${esc((err2&&err2.message)||err2)} · ${esc(view)} · ${esc(cur)}</p><div class="g2"><button class="btn" data-act="dl">Download backup</button><button class="btn ghost" data-go="today">Back to today</button></div><button class="btn ghost" style="margin-top:8px;width:100%" data-view="setup">Open Setup</button></section></main>`}
+  }
+  $('#app').innerHTML=html;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
 }
 let pendingRender=false;
@@ -497,7 +520,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='addf'){const n=f.n.value.trim();if(!n)return;const it={n,k:num(f.k.value),p:num(f.p.value)},d=day(cur);(d.food||(d.food=[])).push(it);if(f.sv.checked)addMeal(it);saveDay(cur);render();toast('Added '+n+(f.sv.checked?' and saved to My meals':''))}
   if(f.id==='combf'){const idx=[...f.querySelectorAll('[name=c]:checked')].map(x=>+x.value),fd=day(cur).food||[];if(idx.length<1){toast('Tick the foods to include');return}const its=idx.map(i=>fd[i]).filter(Boolean);addMeal({n:f.n.value.trim()||'My meal',k:its.reduce((a,x)=>a+num(x.k),0),p:Math.round(its.reduce((a,x)=>a+num(x.p),0)*10)/10,items:its.map(x=>x.n)});render();toast('Saved '+(f.n.value.trim()||'meal'))}
-  if(f.id==='restore'){try{const o=JSON.parse(f.j.value);if(!o||typeof o!=='object'||!o.days)throw 0;const n=Object.keys(o.days).length;settings=Object.assign(defaults(),o.settings||{});days=Object.assign(days,o.days);persistLocal();render();toast('Restored '+n+' days')}catch(err){toast('That doesn\'t look like a backup')}return}
+  if(f.id==='restore'){try{const o=JSON.parse(f.j.value);if(!o||typeof o!=='object'||!o.days)throw 0;const n=Object.keys(o.days).length;settings=Object.assign(defaults(),o.settings||{});days=Object.assign(days,o.days);clean();persistLocal();render();toast('Restored '+n+' days')}catch(err){toast('That doesn\'t look like a backup')}return}
   if(f.id==='addp'){const v=f.d.value;if(v&&!settings.periods.includes(v)){settings.periods.push(v);saveSettings()}render()}
 });
 
