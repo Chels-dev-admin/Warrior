@@ -299,7 +299,7 @@ function targets(ci){const late=ci&&ci.late&&!settings.hormonal;return {kcal:lat
 function foodTot(d){const f=(days[d]&&days[d].food)||[];return f.reduce((a,x)=>({k:a.k+num(x.k),p:a.p+num(x.p)}),{k:0,p:0})}
 function lastOf(k,before){
   const ds=Object.keys(days).filter(d=>d<before&&days[d].ex&&days[d].ex[k]&&(days[d].ex[k].w||days[d].ex[k].r)).sort();
-  if(!ds.length)return null;const d=ds[ds.length-1];return {d,...days[d].ex[k]};
+  if(!ds.length)return null;const d=ds[ds.length-1];return {...days[d].ex[k],d};
 }
 const fmtDate=(d,o)=>parse(d).toLocaleDateString('en-AU',o||{weekday:'short',day:'numeric',month:'short'});
 
