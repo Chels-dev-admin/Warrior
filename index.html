@@ -142,6 +142,11 @@ a{color:var(--goldink)}
 .scanhead{display:flex;justify-content:space-between;align-items:center}
 @media(max-width:400px){.ring{width:124px;height:124px}.herogrid{gap:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.wkrow{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.wkrow:first-of-type{border-top:0}
+.wkrow span{font-weight:600}
+.wkrow small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.btn[disabled]{opacity:.4}
 </style>
 </head>
 <body>
@@ -160,8 +165,14 @@ a{color:var(--goldink)}
   <div id="scanres"></div>
 </div></div>
 <div class="scan" id="rec" hidden><div class="scanin" id="recin"></div></div>
+<div class="scan" id="wk" hidden><div class="scanin" id="wkin"></div></div>
 <div class="toast" id="toast"></div>
 <script>
+/* Test copies live in the Warrior-dev repo on the same github.io site, so they keep their own log and never touch the real one. */
+const IS_DEV=/-dev\//i.test(location.pathname);
+const LOGKEY=IS_DEV?'wgdev-log':'wg-log';
+if(IS_DEV)document.addEventListener('DOMContentLoaded',()=>{const b=document.createElement('div');b.textContent='TEST COPY';b.style.cssText='position:fixed;bottom:calc(68px + env(safe-area-inset-bottom));left:8px;z-index:50;background:#ff9500;color:#000;font:700 11px system-ui,sans-serif;padding:3px 8px;border-radius:8px;pointer-events:none';document.body.appendChild(b)});
+
 {
 const PLAN_URL='https://claude.ai/artifact/NDNA1aVVpRDNRfyFWthmPZ';
 const $=s=>document.querySelector(s);
@@ -207,9 +218,37 @@ D:{name:'Upper hypertrophy',code:'D',sub:'Shoulders + back + finisher · gym · 
  ['arms','Curl + triceps pushdown superset',2,'12 each',0,0,'60 s']]},
 HOME:{name:'Office day',code:'',sub:'Optional 20-min home session',list:['3 rounds: 10 goblet squats, 10 single-arm rows each side, 12 kettlebell swings, 10 push-ups, 30 s plank','5 min mobility: hip flexor stretch, 90/90 hips, thoracic rotations, child\'s pose','Walk 8,000+ steps','Busy day? Just do the mobility.']},
 REST:{name:'Office day',code:'',sub:'Rest and recover',list:['Walk 8,000+ steps: stairs, lunchtime walk','Pack lunch so protein stays on track','Lights out in time for 7–9 h sleep']},
+OFF:{name:'Rest day',code:'',sub:'Recover and refuel',list:['Walk 8,000+ steps','10 min of stretching or mobility if you feel like it','Keep protein on target: recovery happens on rest days']},
 SUN:{name:'Optional conditioning',code:'',sub:'Full circuit, or a long walk or hike',cond:1,list:[]}
 };
 const WEEKDAY=['SUN','A','HOME','B','REST','C','D'];
+/* ---------- flexible week: a usual week plus one-off changes per week (keyed by that week's Monday) ---------- */
+const DAYOPT=[['A','Gym A · Lower strength'],['B','Gym B · Upper strength'],['C','Gym C · Lower power'],['D','Gym D · Upper shape'],['HOME','Office · home session'],['REST','Office · rest'],['OFF','Rest day'],['SUN','Conditioning (optional)']];
+const GYM=['A','B','C','D'],DOW=[1,2,3,4,5,6,0],DOWN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const okWeek=w=>Array.isArray(w)&&w.length===7&&w.every(k=>typeof k==='string'&&SESS[k]);
+const monOf=d=>addDays(d,-((parse(d).getDay()+6)%7));
+const usualWeek=()=>okWeek(settings.week)?settings.week:WEEKDAY;
+const weekPlan=d=>{const w=(settings.weekPlans||{})[monOf(d)];return okWeek(w)?w:usualWeek()};
+const sessKey=d=>weekPlan(d)[parse(d).getDay()];
+const gymCount=w=>w.filter(k=>GYM.includes(k)).length;
+function weekWarn(w){
+  const n=gymCount(w),miss=GYM.filter(k=>!w.includes(k)),dup=GYM.filter(k=>w.filter(x=>x===k).length>1),out=[`<b>${n} gym session${n===1?'':'s'}</b>${miss.length&&n?' · skipping '+miss.join(', '):''}`];
+  if(dup.length)out.push(dup.join(' and ')+' twice this week. Fine if you mean it, but the other sessions get skipped.');
+  const reg=k=>k==='A'||k==='C'?'leg':k==='B'||k==='D'?'upper-body':'';
+  for(let i=0;i<6;i++){const a=w[DOW[i]],b=w[DOW[i+1]];if(reg(a)&&reg(a)===reg(b))out.push(`${DOWN[DOW[i]]} and ${DOWN[DOW[i+1]]} are back-to-back ${reg(a)} days. Try to put a day between them.`)}
+  if(n&&miss.length&&n<4)out.push('The skipped session\'s key lifts get added to the others automatically on the Today page.');
+  return out.join('<br>');
+}
+function coverNote(key,w){
+  const miss=GYM.filter(k=>!w.includes(k)),t=[];
+  if(key==='A'&&miss.includes('C'))t.push('C is off this week: add 3 × 8–12 hip thrusts at the end.');
+  if(key==='C'&&miss.includes('A'))t.push('A is off this week: start with 3 × 5–7 back squats.');
+  if(key==='B'&&miss.includes('D'))t.push('D is off this week: finish with 2 × 15 lateral raises and 2 × 15 face pulls.');
+  if(key==='D'&&miss.includes('B'))t.push('B is off this week: start with 3 × 5–7 overhead press.');
+  if((key==='A'||key==='C')&&miss.includes('B')&&miss.includes('D'))t.push('No upper-body day this week: add 3 × 8 push-ups and 3 × 10 rows.');
+  if((key==='B'||key==='D')&&miss.includes('A')&&miss.includes('C'))t.push('No leg day this week: add 3 × 10 goblet squats and 3 × 10 Romanian deadlifts.');
+  return t.join(' ');
+}
 const STATIONS=['Kettlebell swing','Sled push (or rower sprint)','Heavy farmer\'s carry','Battle ropes (or burpees)','Dead bug, slow'];
 const BLOCKS=['Foundation','Build','Sculpt'];
 const PH={
@@ -225,11 +264,14 @@ const LIFTS=[['sq','Back squat'],['dl','Deadlift'],['ohp','Overhead press'],['ht
 /* ---------- state ---------- */
 const defaults=()=>({programStart:'',cycleLen:28,periodLen:5,periods:[],hormonal:false});
 let settings=defaults(),days={},cur=today(),view='today';
-try{const raw=localStorage.getItem('wg-log');if(raw){const o=JSON.parse(raw);settings=Object.assign(defaults(),o.settings||{});days=o.days||{}}}catch(e){}
+try{const raw=localStorage.getItem(LOGKEY);if(raw){const o=JSON.parse(raw);settings=Object.assign(defaults(),o.settings||{});days=o.days||{}}}catch(e){}
 function clean(){
   const obj=x=>x&&typeof x==='object'&&!Array.isArray(x),isoOk=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
   if(!obj(settings))settings=defaults();
   settings=Object.assign(defaults(),settings);
+  if(settings.week!=null&&!okWeek(settings.week))delete settings.week;
+  if(!obj(settings.weekPlans))settings.weekPlans={};
+  for(const k of Object.keys(settings.weekPlans))if(!isoOk(k)||!okWeek(settings.weekPlans[k]))delete settings.weekPlans[k];
   settings.periods=[...new Set((Array.isArray(settings.periods)?settings.periods:[]).filter(isoOk))];
   if(settings.programStart&&!isoOk(settings.programStart))settings.programStart='';
   ['meals','recipes'].forEach(k=>{if(settings[k]!=null)settings[k]=(Array.isArray(settings[k])?settings[k]:[]).filter(obj)});
@@ -243,7 +285,26 @@ function clean(){
   }
 }
 try{clean()}catch(e){settings=defaults();days={}}
-const persistLocal=()=>{try{localStorage.setItem('wg-log',JSON.stringify({settings,days}))}catch(e){}};
+const persistLocal=()=>{try{localStorage.setItem(LOGKEY,JSON.stringify({settings,days}))}catch(e){logErr(e.message,'save')}};
+/* ---------- safety net: automatic backups kept on this phone, plus an error log ---------- */
+const APP_VER='2026.12.02';
+const BKKEY=LOGKEY+'-autobk',ERRKEY=LOGKEY+'-errors';
+function readJSON(k,f){try{const v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}}
+function logErr(msg,where){try{const L=readJSON(ERRKEY,[]);(Array.isArray(L)?L:[]).push({t:new Date().toISOString(),v:APP_VER,m:String(msg).slice(0,300),w:String(where||'').slice(0,120)});localStorage.setItem(ERRKEY,JSON.stringify(L.slice(-40)))}catch(e){}}
+window.addEventListener('error',e=>logErr(e.message,String(e.filename||'').split('/').pop()+':'+e.lineno));
+window.addEventListener('unhandledrejection',e=>logErr((e.reason&&e.reason.message)||e.reason,'promise'));
+function autoBackup(why){
+  try{
+    const raw=localStorage.getItem(LOGKEY);if(!raw||raw.length<30)return;
+    let L=readJSON(BKKEY,[]);if(!Array.isArray(L))L=[];
+    const d=today();
+    if(why==='open'&&L.some(b=>b.d===d&&b.v===APP_VER))return;
+    if(L.length&&L[L.length-1].data===raw)return;
+    L.push({d,t:new Date().toISOString(),v:APP_VER,why,data:raw});L=L.slice(-10);
+    for(;;){try{localStorage.setItem(BKKEY,JSON.stringify(L));break}catch(e){if(L.length<=1)break;L.shift()}}
+  }catch(e){logErr(e.message,'autoBackup')}
+}
+autoBackup('open');
 const day=d=>days[d]||(days[d]={});
 const store={mode:'local',db:null,col:null};
 let syncNote='Your log is saved on this phone and works offline. Back it up now and then: if you clear Safari or Chrome data, the log goes with it.';
@@ -322,7 +383,7 @@ function ringSVG(ci){
   return `<svg class="ring" viewBox="0 0 180 180" role="img" aria-label="${ci?'Cycle day '+ci.n+' of '+L:'Cycle not logged yet'}">${arcs}${mark}${mid}</svg>`;
 }
 function vToday(){
-  const ci=cycleInfo(cur),p=prog(cur),key=WEEKDAY[parse(cur).getDay()],S=SESS[key],dd=days[cur]||{},T=targets(ci);
+  const ci=cycleInfo(cur),p=prog(cur),key=sessKey(cur),S=SESS[key],dd=days[cur]||{},T=targets(ci);
   const isT=cur===today();
   let progTxt=!p?'<button class="hbtn" data-view="setup">Set your start date</button>':p.pre?`Starts in <b>${-diff(cur,settings.programStart)}</b> days`:p.post?'<b>12 weeks complete</b>':`Week <b>${p.w}</b> of 12 · ${BLOCKS[p.b]}${p.deload?' · <b>Deload</b>':''}`;
   let cycTxt=settings.hormonal?'Hormonal contraception: <b>go by feel</b>':!ci?'Not logged yet':`Day <b>${ci.n}</b> · ${PH[ci.phase].label}${ci.pred?' (predicted)':''}${ci.due&&!ci.pred?' · period may be due':''}`;
@@ -336,6 +397,7 @@ function vToday(){
    <div class="k">Cycle</div><div class="v">${cycTxt}</div>
    <button class="hbtn" data-act="period">${isPeriodStart?'Undo period start':'Period started this day'}</button></div></div>
    <h1 class="sess">${S.code?S.code+': ':''}${S.name}<small>${S.sub}</small></h1>
+   <button class="hbtn" data-wkopen="1">${(settings.weekPlans||{})[monOf(cur)]?'This week is changed · Edit':'Change this week\'s days'}</button>
    ${(()=>{const L=leftTxt(foodTot(cur),T);return `<div class="left" role="group" aria-label="Food left today"><div><b class="${L.k<0?'over':''}">${L.kl}</b><span>${L.ks}</span></div><div><b>${L.pl}</b><span>${L.ps}</span></div></div>`})()}
   </div></header><main class="wrap">`;
   // guidance
@@ -344,6 +406,7 @@ function vToday(){
   if(ph)h+=`<span class="tag" style="background:${ph.col}">${ph.label}${ci.late?' · late':''}</span><span class="lab">Training</span><p>${ph.train}</p><span class="lab">Food</span><p>${ph.food}${ci.late?' Eat an extra 100–150 kcal on hard days, mostly carbs.':''}</p>`;
   else h+=`<p>${settings.hormonal?'Your hormones are flatter on hormonal contraception, so let today\'s energy set the intensity. Low day: drop weights 10–20% or swap in the home session.':'Log your last period start (button above) to get phase-based guidance.'}</p>`;
   h+=`<span class="lab">Intensity</span><p>${rirText(p)}</p>`;
+  {const cv=coverNote(key,weekPlan(cur));if(cv)h+=`<div class="note"><b>Shorter week.</b> ${cv}</div>`;}
   if(p&&p.test&&(key==='A'||key==='B'||key==='C'))h+=`<div class="note"><b>Test week.</b> Work up to a 5-rep max on squat, deadlift and press, ideally in your follicular phase.</div>`;
   if(p&&p.deload&&(S.fin||S.cond))h+=`<div class="note"><b>Deload week:</b> skip the conditioning and walk instead.</div>`;
   h+=`<span class="lab">Targets</span><p>${T.kcal.toLocaleString()} kcal · ${T.protein} g protein · ${T.water} water · 8,000+ steps</p></section>`;
@@ -416,10 +479,10 @@ function vProgress(){
       const bg=ci?PH[ci.phase].col:'var(--soft)';
       const pred=ci&&(ci.pred||d>tdy);
       const inProg=d>=start&&diff(d,start)<84;
-      g+=`<button class="cell${pred?' pred':''}${d===tdy?' today':''}" style="background:${bg}${inProg?'':';opacity:.2'}" data-date="${d}" aria-label="${fmtDate(d)}${dd.done?', done':''}">${dd.done?'✓':''}</button>`;
+      g+=`<button class="cell${pred?' pred':''}${d===tdy?' today':''}" style="background:${bg}${inProg?'':';opacity:.2'}" data-date="${d}" aria-label="${fmtDate(d)}${dd.done?', done':''}">${dd.done?'✓':inProg&&GYM.includes(sessKey(d))?sessKey(d):''}</button>`;
     }
   }
-  g+=`</div><div class="legend">${Object.values(PH).map(x=>`<span><i style="background:${x.col}"></i>${x.label}</span>`).join('')}<span>✓ session done · faded = predicted</span></div>`;
+  g+=`</div><div class="legend">${Object.values(PH).map(x=>`<span><i style="background:${x.col}"></i>${x.label}</span>`).join('')}<span>A–D planned gym session · ✓ done · faded = predicted</span></div>`;
   h+=`<section class="card"><h2>The map</h2>${g}</section>`;
   // lifts
   const lifts=LIFTS.map(([k,n])=>{
@@ -454,6 +517,7 @@ function vSetup(){
   return `<header class="hero"><div class="wrap"><h1 class="sess" style="margin-top:8px">Setup<small>Your start date and cycle</small></h1></div></header><main class="wrap">
   <section class="card"><h2>Program</h2><label class="f">Start date (a Monday, in the week after your period ends)<input type="date" data-set="programStart" value="${esc(settings.programStart)}"></label>
   <p class="meta">Blocks: weeks 1–4 Foundation, 5–8 Build, 9–12 Sculpt. Weeks 4, 8 and 12 are deloads.</p></section>
+  <section class="card"><h2>Your usual week</h2><p class="meta" style="margin-top:0">The days the app plans for every week. To change just one week, use "Change this week's days" on the Today page.</p>${weekRows(usualWeek(),'wkusual')}<p class="meta" id="wkunote" style="margin-bottom:0">${weekWarn(usualWeek())}</p></section>
   <section class="card"><h2>Cycle</h2>
    <div class="g2"><label class="f">Average cycle (days)<input inputmode="numeric" data-set="cycleLen" value="${esc(settings.cycleLen)}"></label><label class="f">Period length (days)<input inputmode="numeric" data-set="periodLen" value="${esc(settings.periodLen)}"></label></div>
    ${auto?`<p class="meta">Using ${L} days, worked out from your logged periods.</p>`:''}
@@ -469,6 +533,7 @@ function vSetup(){
   <label class="btn ghost" style="display:inline-flex;align-items:center">Choose CSV file<input type="file" id="cronfile" accept=".csv,text/csv" style="display:none"></label>
   <p class="meta" style="margin-bottom:0">Re-importing the same days replaces the earlier Cronometer entries, so nothing doubles up. Foods you typed in yourself are kept.</p></section>
   <section class="card"><h2>Your data</h2><p>${syncNote}</p><div class="row"><button class="btn ghost" data-act="copy">Copy backup</button><button class="btn ghost" data-act="dl">Download backup</button></div>
+  ${bkHTML()}
   <h3 style="font-size:15px;margin:14px 0 6px">Restore</h3>
   <form id="restore"><textarea name="j" placeholder="Paste a backup here (from this app or the claude.ai version)" aria-label="Backup to restore"></textarea><button class="btn" style="margin-top:8px">Restore backup</button></form>
   <p class="meta" style="margin-bottom:0">Full guidance: <a href="${PLAN_URL}" target="_blank" rel="noopener">Warrior Goddess Training &amp; Meal Plan</a></p></section></main>`;
@@ -478,8 +543,9 @@ function render(){
   let html;
   try{html=view==='today'?vToday():view==='progress'?vProgress():vSetup()}
   catch(err){
+    logErr(err&&err.message,'render '+view+' '+cur);
     try{clean();persistLocal();html=view==='today'?vToday():view==='progress'?vProgress():vSetup()}
-    catch(err2){html=`<main class="wrap" style="padding-top:24px"><section class="card"><h2>This page couldn't load</h2><p>Your log is still saved on this phone. Download a backup first, then try Back to today. If it still won't load, send Claude the message below.</p><p class="meta" style="word-break:break-word">${esc((err2&&err2.message)||err2)} · ${esc(view)} · ${esc(cur)}</p><div class="g2"><button class="btn" data-act="dl">Download backup</button><button class="btn ghost" data-go="today">Back to today</button></div><button class="btn ghost" style="margin-top:8px;width:100%" data-view="setup">Open Setup</button></section></main>`}
+    catch(err2){logErr(err2&&err2.message,'render retry '+view);html=`<main class="wrap" style="padding-top:24px"><section class="card"><h2>This page couldn't load</h2><p>Your log is still saved on this phone. Download a backup first, then try Back to today. If it still won't load, send Claude the message below.</p><p class="meta" style="word-break:break-word">${esc((err2&&err2.message)||err2)} · ${esc(view)} · ${esc(cur)}</p><div class="g2"><button class="btn" data-act="dl">Download backup</button><button class="btn ghost" data-go="today">Back to today</button></div><button class="btn ghost" style="margin-top:8px;width:100%" data-view="setup">Open Setup</button></section></main>`}
   }
   $('#app').innerHTML=html;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
@@ -520,7 +586,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='addf'){const n=f.n.value.trim();if(!n)return;const it={n,k:num(f.k.value),p:num(f.p.value)},d=day(cur);(d.food||(d.food=[])).push(it);if(f.sv.checked)addMeal(it);saveDay(cur);render();toast('Added '+n+(f.sv.checked?' and saved to My meals':''))}
   if(f.id==='combf'){const idx=[...f.querySelectorAll('[name=c]:checked')].map(x=>+x.value),fd=day(cur).food||[];if(idx.length<1){toast('Tick the foods to include');return}const its=idx.map(i=>fd[i]).filter(Boolean);addMeal({n:f.n.value.trim()||'My meal',k:its.reduce((a,x)=>a+num(x.k),0),p:Math.round(its.reduce((a,x)=>a+num(x.p),0)*10)/10,items:its.map(x=>x.n)});render();toast('Saved '+(f.n.value.trim()||'meal'))}
-  if(f.id==='restore'){try{const o=JSON.parse(f.j.value);if(!o||typeof o!=='object'||!o.days)throw 0;const n=Object.keys(o.days).length;settings=Object.assign(defaults(),o.settings||{});days=Object.assign(days,o.days);clean();persistLocal();render();toast('Restored '+n+' days')}catch(err){toast('That doesn\'t look like a backup')}return}
+  if(f.id==='restore'){autoBackup('before restore');try{const o=JSON.parse(f.j.value);if(!o||typeof o!=='object'||!o.days)throw 0;const n=Object.keys(o.days).length;settings=Object.assign(defaults(),o.settings||{});days=Object.assign(days,o.days);clean();persistLocal();render();toast('Restored '+n+' days')}catch(err){toast('That doesn\'t look like a backup')}return}
   if(f.id==='addp'){const v=f.d.value;if(v&&!settings.periods.includes(v)){settings.periods.push(v);saveSettings()}render()}
 });
 
@@ -569,8 +635,10 @@ document.addEventListener('change',e=>{
 let stream=null,zx=null,scanning=false,scanCur=null;
 const smsg=t=>{$('#scanmsg').textContent=t};
 const foods=()=>settings.foods||(settings.foods={});
+let scanFor=null; // 'recipe' when scanning an ingredient for the recipe calculator
+function openScanRecipe(){scanFor='recipe';$('#scan').style.zIndex=30;openScan();$('#scantitle').textContent='Scan an ingredient'}
 function openScan(){$('#scantitle').textContent='Scan a barcode';$('#scan').hidden=false;$('#scanres').innerHTML='';$('#scanbox').hidden=false;document.body.style.overflow='hidden';startCam()}
-function closeScan(){stopCam();$('#scan').hidden=true;document.body.style.overflow=''}
+function closeScan(){stopCam();$('#scan').hidden=true;$('#scan').style.zIndex='';scanFor=null;document.body.style.overflow=rec?'hidden':''}
 function loadZX(){return window.ZXing?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
 async function startCam(){
   const v=$('#scanv');smsg('Starting camera…');
@@ -627,10 +695,10 @@ function showProduct(code,prod){
   smsg(prod.src==='off'||prod.src==='Open Food Facts'?'From Open Food Facts. Check it against the label.':prod.src==='Typical'?'Typical values: a generic average, so close enough for whole foods.':prod.src==='recipe'||prod.src==='Recipe'?'From your recipe.':'From your saved foods.');
   $('#scanres').innerHTML=`<div class="card"><h2 style="font-family:Figtree,sans-serif;font-size:18px">${esc(prod.name)}</h2>
    <p class="meta">Per 100 g: ${Math.round(prod.k100)} kcal (${Math.round(prod.k100*4.184)} kJ) · ${prod.p100!=null?(+prod.p100).toFixed(1)+' g protein':'protein unknown'}${prod.servTxt?' · Serving: '+esc(prod.servTxt):''}</p>
-   <label class="f">Amount eaten (g or ml)<input id="amt" inputmode="decimal" value="${g}"></label>
+   <label class="f">${scanFor==='recipe'?'Amount used in the recipe (g, raw)':'Amount eaten (g or ml)'}<input id="amt" inputmode="decimal" value="${g}"></label>
    <div class="chips" style="margin-top:8px">${prod.serv?`<button class="chip" data-amt="${prod.serv}">1 serving · ${prod.serv} g</button><button class="chip" data-amt="${prod.serv*2}">2 servings</button>`:''}<button class="chip" data-amt="100">100 g</button></div>
    <p id="calc" style="font-weight:600;margin:12px 0"></p>
-   <div class="row"><button class="btn" data-act="scanadd" style="flex:1">Add to ${cur===today()?'today':fmtDate(cur)}</button>${code?'<button class="btn ghost" data-act="scanedit">Fix values</button>':''}</div>
+   <div class="row">${scanFor==='recipe'?'<button class="btn" data-act="scanrec" style="flex:1">Add to recipe</button>':`<button class="btn" data-act="scanadd" style="flex:1">Add to ${cur===today()?'today':fmtDate(cur)}</button>`}${code?'<button class="btn ghost" data-act="scanedit">Fix values</button>':''}</div>
    <button class="btn ghost" data-act="scanagain" style="width:100%;margin-top:8px">Scan a barcode</button></div>`;
   calcAmt();
 }
@@ -650,6 +718,8 @@ function showManual(code,pre){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const a=b.dataset.act;
   if(a==='scan')openScan();
+  else if(a==='rscan')openScanRecipe();
+  else if(a==='scanrec'&&scanCur&&scanCur.prod&&rec){const pr=scanCur.prod,g=num($('#amt').value)||pr.serv||100;rec.items.push({n:pr.name,g,k100:pr.k100,p100:pr.p100});closeScan();drawRec();toast('Added '+pr.name)}
   else if(a==='scanclose')closeScan();
   else if(a==='scanagain'){$('#scantitle').textContent='Scan a barcode';$('#scanres').innerHTML='';$('#scanbox').hidden=false;startCam()}
   else if(a==='scanedit'&&scanCur)showManual(scanCur.code,scanCur.prod);
@@ -734,7 +804,7 @@ function drawRec(){
   <label class="f" style="margin-top:10px">Recipe name<input id="rname" value="${esc(rec.name)}" placeholder="e.g. Turkey bolognese"></label>
   <div class="card"><h2 style="font-size:16px">Ingredients <span class="meta" style="font-family:Figtree,sans-serif">(raw weights)</span></h2>
   ${rec.items.map((x,i)=>`<div class="ing"><div>${esc(x.n)}<small>${Math.round(x.k100*num(x.g)/100)} kcal · ${((x.p100||0)*num(x.g)/100).toFixed(1)} g protein</small></div><input inputmode="decimal" data-rg="${i}" value="${esc(x.g)}" aria-label="${esc(x.n)} grams"><button class="x" data-rdel="${i}" aria-label="Remove ${esc(x.n)}">×</button></div>`).join('')||'<p class="empty">Search below to add each ingredient, then set its weight in grams.</p>'}
-  <form id="rsrch" class="row" style="margin-top:10px"><input name="q" placeholder="Add ingredient: search, e.g. lean mince" style="flex:1" enterkeyhint="search" aria-label="Search ingredient"><button class="btn">Search</button></form>
+  <form id="rsrch" class="row" style="margin-top:10px"><input name="q" placeholder="e.g. lean mince" style="flex:1" enterkeyhint="search" aria-label="Search ingredient"><button class="btn">Search</button><button type="button" class="btn ghost" data-act="rscan" aria-label="Scan an ingredient's barcode">Scan</button></form>
   <div id="rres"></div>
   <details style="margin-top:8px"><summary class="meta" style="cursor:pointer;min-height:32px">Enter an ingredient from its label</summary>
    <form id="rman" style="margin-top:6px"><input name="n" placeholder="Ingredient name" required>
@@ -793,6 +863,57 @@ render();
 
 /* ---------- offline app ---------- */
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+/* ---------- week editor ---------- */
+let wkEd=null;
+function weekRows(plan,attr){return DOW.map(i=>`<label class="wkrow"><span>${DOWN[i]}${attr==='wkday'&&wkEd?`<small>${fmtDate(addDays(wkEd.mon,(i+6)%7),{day:'numeric',month:'short'})}</small>`:''}</span><select data-${attr}="${i}" aria-label="${DOWN[i]}">${DAYOPT.map(([k,l])=>`<option value="${k}"${plan[i]===k?' selected':''}>${l}</option>`).join('')}</select></label>`).join('')}
+function presetWeek(n){
+  const w=[...usualWeek()];let drop=n>=4?[]:n===3?['D']:['C','D'];
+  w.forEach((k,i)=>{if(drop.includes(k))w[i]='OFF'});
+  for(const i of [...DOW].reverse()){if(gymCount(w)<=n)break;if(GYM.includes(w[i]))w[i]='OFF'}
+  return w;
+}
+function openWeek(){const mon=monOf(cur);wkEd={mon,plan:[...weekPlan(cur)],custom:!!(settings.weekPlans||{})[mon]};$('#wk').hidden=false;document.body.style.overflow='hidden';drawWeek()}
+function closeWeek(){$('#wk').hidden=true;document.body.style.overflow='';wkEd=null}
+function drawWeek(){
+  $('#wkin').innerHTML=`<div class="scanhead"><h2>Week of ${fmtDate(wkEd.mon,{day:'numeric',month:'short'})}</h2><button class="x" data-wk="close" aria-label="Close">×</button></div>
+  <p class="meta">Choose what each day is. This only changes this week, unless you make it your usual week.</p>
+  <div class="chips" style="margin:10px 0 4px"><button class="chip" data-wk="p4">Usual week</button><button class="chip" data-wk="p3">3 gym days</button><button class="chip" data-wk="p2">2 gym days</button></div>
+  <div class="card" style="margin-top:10px">${weekRows(wkEd.plan,'wkday')}</div>
+  <p class="meta" id="wknote">${weekWarn(wkEd.plan)}</p>
+  <button class="btn" style="width:100%" data-wk="save">Save for this week</button>
+  <div class="g2" style="margin-top:10px"><button class="btn ghost" data-wk="usual">Make this my usual week</button><button class="btn ghost" data-wk="reset"${wkEd.custom?'':' disabled'}>Undo this week's changes</button></div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-wkopen],[data-wk]');if(!b)return;
+  if(b.dataset.wkopen){openWeek();return}
+  const a=b.dataset.wk;if(!wkEd)return;
+  if(a==='close')closeWeek();
+  else if(a==='p4'||a==='p3'||a==='p2'){wkEd.plan=presetWeek(+a[1]);drawWeek()}
+  else if(a==='save'){const P=settings.weekPlans||(settings.weekPlans={});if(wkEd.plan.join()===usualWeek().join())delete P[wkEd.mon];else P[wkEd.mon]=[...wkEd.plan];saveSettings();closeWeek();render();toast('This week updated')}
+  else if(a==='usual'){settings.week=[...wkEd.plan];if(settings.weekPlans)delete settings.weekPlans[wkEd.mon];saveSettings();closeWeek();render();toast('Saved as your usual week')}
+  else if(a==='reset'){if(settings.weekPlans)delete settings.weekPlans[wkEd.mon];saveSettings();closeWeek();render();toast('Back to your usual week')}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;if(t.tagName!=='SELECT')return;
+  if(t.dataset.wkday!=null&&wkEd){wkEd.plan[+t.dataset.wkday]=t.value;$('#wknote').innerHTML=weekWarn(wkEd.plan)}
+  else if(t.dataset.wkusual!=null){const w=[...usualWeek()];w[+t.dataset.wkusual]=t.value;settings.week=w;saveSettings();const n=$('#wkunote');if(n)n.innerHTML=weekWarn(w)}
+});
+/* ---------- backups and error log in Setup ---------- */
+function bkHTML(){
+  const L=readJSON(BKKEY,[]),E=readJSON(ERRKEY,[]),why={open:'Opened app','before restore':'Before a restore'};
+  const rows=(Array.isArray(L)?L:[]).map((b,i)=>{let n='?';try{n=Object.keys(JSON.parse(b.data).days||{}).length}catch(e){}return {b,i,n}}).reverse()
+    .map(({b,i,n})=>`<div class="food"><span>${esc(fmtDate(b.d,{weekday:'short',day:'numeric',month:'short'}))} · ${new Date(b.t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}<small class="meta" style="display:block">${esc(why[b.why]||b.why)} · ${n} day${n===1?'':'s'} logged · v${esc(b.v)}</small></span><button class="btn ghost" style="min-height:38px;padding:0 12px;font-size:14px" data-bkres="${i}">Restore</button></div>`).join('');
+  return `<h3 style="font-size:15px;margin:14px 0 6px">Automatic backups</h3><p class="meta" style="margin-top:0">The app keeps a copy of your log on this phone each day you open it and before every restore (last 10). They don't survive deleting the app or clearing Safari data, so download a backup now and then too.</p>${rows||'<p class="empty">None yet. One is made next time you open the app.</p>'}
+  <details style="margin-top:12px"><summary class="meta" style="cursor:pointer;min-height:32px">Error log (${Array.isArray(E)?E.length:0})</summary>${(Array.isArray(E)?E:[]).slice().reverse().map(x=>`<p class="meta" style="margin:6px 0;word-break:break-word">${esc(new Date(x.t).toLocaleString())} · v${esc(x.v)} · ${esc(x.w)}<br>${esc(x.m)}</p>`).join('')||'<p class="empty">No errors recorded.</p>'}<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="copyerr">Copy error log</button><button class="btn ghost" data-act="clearerr">Clear</button></div></details>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-bkres],[data-act="copyerr"],[data-act="clearerr"]');if(!b)return;
+  if(b.dataset.bkres!=null){const L=readJSON(BKKEY,[]),bk=L[+b.dataset.bkres];if(!bk)return;
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap to confirm';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Restore'}},4000);return}
+    autoBackup('before restore');try{localStorage.setItem(LOGKEY,bk.data);location.reload()}catch(err){toast('Couldn\'t restore: '+err.message)}}
+  else if(b.dataset.act==='copyerr'){const t=JSON.stringify({app:LOGKEY,v:APP_VER,ua:navigator.userAgent,errors:readJSON(ERRKEY,[])},null,1);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Error log copied. Paste it to Claude')).catch(()=>toast('Couldn\'t copy'))}
+  else if(b.dataset.act==='clearerr'){localStorage.removeItem(ERRKEY);render();toast('Error log cleared')}
+});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
