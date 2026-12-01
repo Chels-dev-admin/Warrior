@@ -606,8 +606,8 @@ async function lookup(code){
   let prod=foods()[code];
   if(!prod){
     try{
-      const r=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json?fields=product_name,brands,nutriments,serving_size,serving_quantity');
-      const j=await r.json();
+      const pth='/api/v2/product/'+code+'.json?fields=product_name,brands,nutriments,serving_size,serving_quantity';
+      let j;try{j=await getJSON('https://world.openfoodfacts.org'+pth)}catch(x){j=await getJSON('https://au.openfoodfacts.org'+pth)}
       if(j&&j.status===1&&j.product){
         const pr=j.product,n=pr.nutriments||{};
         let k=n['energy-kcal_100g'];const kj=n['energy-kj_100g']!=null?n['energy-kj_100g']:n['energy_100g'];
@@ -692,10 +692,17 @@ function localSearch(q){
   COMMON.forEach(c=>{if(matchQ(q,c[0]+' '+(c[5]||'')))out.push({name:c[0],k100:c[1],p100:c[2],serv:c[3],servTxt:c[4]+' ≈ '+c[3]+' g',src:'Typical'})});
   return out;
 }
+const OFFF='code,product_name,brands,nutriments,serving_quantity,serving_size,countries_tags';
+async function getJSON(u,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||9000);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}}
 async function offSearch(q){
-  const u='https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q)+'&search_simple=1&action=process&json=1&page_size=24&fields=code,product_name,brands,nutriments,serving_quantity,serving_size,countries_tags';
-  const r=await fetch(u);const j=await r.json();
-  return (j.products||[]).map(pr=>{const n=pr.nutriments||{};let k=n['energy-kcal_100g'];const kj=n['energy-kj_100g']!=null?n['energy-kj_100g']:n['energy_100g'];if(k==null&&kj!=null)k=kj/4.184;
+  const e=encodeURIComponent(q),tries=[
+    ['https://search.openfoodfacts.org/search?q='+e+'&page_size=24&fields='+OFFF,j=>j.hits],
+    ['https://au.openfoodfacts.org/cgi/search.pl?search_terms='+e+'&search_simple=1&action=process&json=1&page_size=24&fields='+OFFF,j=>j.products],
+    ['https://world.openfoodfacts.org/cgi/search.pl?search_terms='+e+'&search_simple=1&action=process&json=1&page_size=24&fields='+OFFF,j=>j.products]];
+  let list=null,err;
+  for(const [u,pick] of tries){try{const j=await getJSON(u);const l=pick(j);if(Array.isArray(l)){list=l;if(l.length)break}}catch(x){err=x}}
+  if(!list)throw err||new Error('unreachable');
+  return list.map(pr=>{const n=pr.nutriments||{};let k=n['energy-kcal_100g'];const kj=n['energy-kj_100g']!=null?n['energy-kj_100g']:n['energy_100g'];if(k==null&&kj!=null)k=kj/4.184;
     const brand=pr.brands?String(pr.brands).split(',')[0].trim():'',nm=(pr.product_name||'').trim();
     return {name:(nm&&brand&&!nm.toLowerCase().includes(brand.toLowerCase())?brand+' '+nm:nm||brand),k100:k!=null&&isFinite(+k)?+k:null,p100:n.proteins_100g!=null&&isFinite(+n.proteins_100g)?+n.proteins_100g:null,serv:+pr.serving_quantity||null,servTxt:pr.serving_size||'',code:pr.code,src:'Open Food Facts',au:(pr.countries_tags||[]).includes('en:australia')}})
    .filter(x=>x.name&&x.k100!=null).sort((a,b)=>(b.au?1:0)-(a.au?1:0));
