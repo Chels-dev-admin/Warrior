@@ -164,6 +164,11 @@ a{color:var(--goldink)}
 .phnone{display:grid;place-items:center;color:var(--mute);font-size:14px}
 .phdel{position:absolute;top:6px;right:6px}
 .mfp{margin-top:10px;padding:12px;border:1.5px solid var(--goldink);border-radius:14px}
+.citab{font-size:14px}.citab th,.citab td{padding:8px 3px}
+.enrow{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.enb{min-height:44px;border:0;border-radius:10px;background:var(--soft,#eee);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer;padding:0}
+.enb.on{background:var(--goldink);color:#fff}
+.enlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin:4px 0 12px}
 </style>
 </head>
 <body>
@@ -306,7 +311,7 @@ function clean(){
 try{clean()}catch(e){settings=defaults();days={}}
 const persistLocal=()=>{try{localStorage.setItem(LOGKEY,JSON.stringify({settings,days}))}catch(e){logErr(e.message,'save')}};
 /* ---------- safety net: automatic backups kept on this phone, plus an error log ---------- */
-const APP_VER='2026.12.03';
+const APP_VER='2026.12.04';
 const BKKEY=LOGKEY+'-autobk',ERRKEY=LOGKEY+'-errors';
 function readJSON(k,f){try{const v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}}
 function logErr(msg,where){try{const L=readJSON(ERRKEY,[]);(Array.isArray(L)?L:[]).push({t:new Date().toISOString(),v:APP_VER,m:String(msg).slice(0,300),w:String(where||'').slice(0,120)});localStorage.setItem(ERRKEY,JSON.stringify(L.slice(-40)))}catch(e){}}
@@ -453,8 +458,8 @@ function vToday(){
   // feel
   const en=dd.energy||'';
   h+=`<section class="card"><h2>How you feel</h2>
-   <div class="range"><input type="range" min="1" max="10" value="${en||5}" data-d="energy" aria-label="Energy 1 to 10"><b id="enl">${en||'–'}</b></div>
-   <div class="meta" style="margin:-4px 0 10px">Energy, 1 to 10</div>
+   <div class="meta" style="margin-bottom:6px">Energy today</div><div class="enrow" role="group" aria-label="Energy, 1 low to 10 high">${[1,2,3,4,5,6,7,8,9,10].map(v=>`<button class="enb${+en===v?' on':''}" data-en="${v}" aria-pressed="${+en===v}">${v}</button>`).join('')}</div><div class="enlab"><span>Drained</span><span>Unstoppable</span></div>
+   
    <div class="chips">${SYMS.map(s=>`<button class="chip${(dd.sym||[]).includes(s)?' on':''}" data-sym="${s}">${s}</button>`).join('')}</div>
    <textarea style="margin-top:10px" placeholder="Notes: PRs, what felt off, cravings…" data-d="notes" aria-label="Notes">${esc(dd.notes)}</textarea></section>`;
   // food
@@ -550,6 +555,7 @@ function vSetup(){
   <section class="card"><h2>My recipes</h2>${(settings.recipes||[]).map((r,i)=>`<div class="food"><span>${esc(r.name)}<br><small class="meta">${r.items.length} ingredients${r.serv?' · '+r.serv+' g serving':''}</small></span><em>${Math.round(r.k100)} kcal/100g</em><button class="x" data-redit="${i}" aria-label="Edit ${esc(r.name)}">✎</button></div>`).join('')||'<p class="empty">None yet. Use Recipe calculator on the Today screen.</p>'}<button class="btn ghost" data-act="recipe" style="margin-top:10px">New recipe</button></section>
   <section class="card"><h2>My meals and snacks</h2>${(settings.meals||[]).map((m,i)=>i===mealEdit?mealForm(m,i):`<div class="food"><span>${esc(m.n)}${m.items?`<br><small class="meta">${esc(m.items.join(', '))}</small>`:''}</span><em>${Math.round(m.k)} kcal · ${Math.round(m.p)} g${m.g?`<br><small>per ${Math.round(m.g)} g portion</small>`:''}</em><button class="x" data-editmeal="${i}" aria-label="Edit ${esc(m.n)}" title="Edit">✎</button><button class="x" data-delmeal="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')||'<p class="empty">None saved yet. On the Today screen, tap ☆ on a food, tick "Also save to My meals" when adding one, or combine several foods into a meal.</p>'}
   ${Object.keys(settings.foods||{}).length?`<p class="meta" style="margin-bottom:0">${Object.keys(settings.foods).length} scanned products remembered for quick re-scanning.</p>`:''}</section>
+  ${stepSyncHTML()}
   ${wakeHTML()}
   ${remSetupHTML()}
   ${otherHTML()}
@@ -926,13 +932,14 @@ function exExtra(e,l,p,ci){
 /* ---- 5. water and steps ---- */
 function waterGoal(T){const m=String(T.water).match(/[\d.]+/);return m?+m[0]:2.5}
 function bodyHTML(dd,T){
-  const wl=num(dd.water),wg=waterGoal(T),st=num(dd.steps),sg=num(settings.stepGoal)||8000;
-  const bar=(v,m)=>`<div class="bar"><i style="width:${Math.min(100,m?v/m*100:0).toFixed(0)}%"></i></div>`;
+  const wl=num(dd.water),wg=waterGoal(T),st=stepsNum(dd.steps),sg=(stepsNum(settings.stepGoal)||8000);
+  const bar=(v,m,id)=>`<div class="bar"><i${id?` id="${id}"`:''} style="width:${Math.min(100,m?v/m*100:0).toFixed(0)}%"></i></div>`;
   return `<section class="card"><h2>Body &amp; recovery</h2>
    <div class="tot"><span>Water</span><b>${wl.toFixed(2).replace(/\.?0+$/,'')||0} / ${T.water}</b></div>${bar(wl,wg)}
-   <div class="row" style="margin-bottom:12px"><button class="btn ghost" data-water="-0.25" aria-label="Remove a glass">−</button><button class="btn" style="flex:1" data-water="0.25">+ Glass (250 ml)</button><button class="btn ghost" data-water="0.6">+ Bottle</button></div>
-   <div class="tot"><span>Steps</span><b>${st.toLocaleString()} / ${sg.toLocaleString()}</b></div>${bar(st,sg)}
-   <div class="g2"><label class="f">Steps<input inputmode="numeric" data-d="steps" value="${esc(dd.steps)}"></label><label class="f">Sleep (h)<input inputmode="decimal" data-d="sleep" value="${esc(dd.sleep)}"></label><label class="f">Bodyweight (kg)<input inputmode="decimal" data-d="bw" value="${esc(dd.bw)}"></label></div>
+   <div class="row" style="margin-bottom:12px"><button class="btn ghost" data-water="-0.25" aria-label="Remove a glass">−</button><button class="btn" style="flex:1" data-water="0.25" aria-label="Add a 250 ml glass">+ Glass</button><button class="btn ghost" data-water="0.6">+ Bottle</button></div>
+   <div class="tot"><span>Steps${dd.stepsSrc==='sync'?' <small class="meta">· synced</small>':''}</span><b id="sttot">${st.toLocaleString()} / ${sg.toLocaleString()}</b></div>${bar(st,sg,'stbar')}
+   <div class="row" style="margin-bottom:12px"><input inputmode="numeric" data-d="steps" aria-label="Steps" placeholder="Steps today" value="${esc(dd.steps)}" style="flex:1"><button class="btn ghost" data-act="pastesteps" aria-label="Paste steps from the clipboard">Paste</button></div>
+   <div class="g2"><label class="f">Sleep (h)<input inputmode="decimal" data-d="sleep" value="${esc(dd.sleep)}"></label><label class="f">Bodyweight (kg)<input inputmode="decimal" data-d="bw" value="${esc(dd.bw)}"></label></div>
    <p class="meta" style="margin-bottom:0">Weigh in 3 mornings a week. Compare averages within the same cycle phase.</p></section>`;
 }
 /* ---- 7. reminders (shown inside the app) ---- */
@@ -960,6 +967,11 @@ function remSetupHTML(){const off=settings.remOff||{};
    ${REMS.map(([k,l])=>`<label class="li" style="${off.all?'opacity:.45':''}"><input type="checkbox" class="tick" data-remsw="${k}" ${off[k]?'':'checked'} ${off.all?'disabled':''}><span>${l}</span></label>`).join('')}</section>`}
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.remsw==null)return;const o=settings.remOff||(settings.remOff={});if(t.checked)delete o[t.dataset.remsw];else o[t.dataset.remsw]=true;saveSettings();render()});
 /* ---- 1. weekly check-in ---- */
+function ciPhaseFor(d){if(settings.hormonal)return {phase:'hormonal',label:'Hormonal contraception'};const ci=cycleInfo(d);if(!ci)return {phase:'',label:''};return {phase:ci.phase,n:ci.n,label:`Day ${ci.n} · ${PH[ci.phase].label}`}}
+function ciPhaseTag(dd,d){let ph=dd.ciPhase,n=dd.ciDay,guess=false;if(ph==null){const g=ciPhaseFor(d);ph=g.phase;n=g.n;guess=true}
+  if(ph==='hormonal')return '<span class="meta">Hormonal</span>';if(!ph||!PH[ph])return '<span class="meta">–</span>';
+  return `<span style="white-space:nowrap"><span style="color:${PH[ph].col}">●</span> ${PH[ph].label}${n?` <small class="meta">d${n}</small>`:''}${guess?' <small class="meta" title="Worked out from your period dates">~</small>':''}</span>`}
+document.addEventListener('input',e=>{if(e.target.name==='d'&&e.target.form&&e.target.form.id==='cif'){const el=$('#ciph');if(el){const g=ciPhaseFor(e.target.value||today());el.textContent=g.label?'Saved with this check-in: '+g.label:'Log a period start to tag check-ins with your cycle phase.'}}});
 function lineSVG(series,unit){
   const all=series.flatMap(s=>s.pts);if(all.length<2)return '';
   const x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0])),W=320,H=110;
@@ -973,16 +985,30 @@ function checkinHTML(){
   const pick=k=>D.filter(d=>isFinite(parseFloat(days[d][k]))).map(d=>[d,parseFloat(days[d][k])]);
   const bw=pick('bw'),wa=pick('waist'),hp=pick('hip');
   const avg7=bw.map(([d])=>{const w=bw.filter(([e])=>e<=d&&diff(d,e)<7).map(x=>x[1]);return [parse(d).getTime(),w.reduce((a,b)=>a+b,0)/w.length]});
-  const ch=(a,u)=>a.length>1?`${a[0][1]} → ${a[a.length-1][1]} ${u} (${(a[a.length-1][1]-a[0][1]>=0?'+':'')}${(a[a.length-1][1]-a[0][1]).toFixed(1)})`:a.length?`${a[0][1]} ${u}`:'–';
+  const r1=x=>Math.round(x*10)/10,ch=(a,u)=>a.length>1?`${r1(a[0][1])} → ${r1(a[a.length-1][1])} ${u} (${(a[a.length-1][1]-a[0][1]>=0?'+':'')}${(a[a.length-1][1]-a[0][1]).toFixed(1)})`:a.length?`${r1(a[0][1])} ${u}`:'–';
   const tdd=days[td]||{};
   return `<section class="card"><h2>Weekly check-in</h2>
    <form id="cif"><div class="stats"><label class="f">Weight (kg)<input name="bw" inputmode="decimal" value="${esc(tdd.bw||'')}"></label><label class="f">Waist (cm)<input name="waist" inputmode="decimal" value="${esc(tdd.waist||'')}"></label><label class="f">Hips (cm)<input name="hip" inputmode="decimal" value="${esc(tdd.hip||'')}"></label></div>
-   <label class="f" style="margin-top:8px">Date<input type="date" name="d" value="${td}"></label><button class="btn" style="width:100%;margin-top:10px">Save check-in</button></form>
+   <label class="f" style="margin-top:8px">Date<input type="date" name="d" value="${td}"></label>
+   <p class="meta" id="ciph" style="margin:6px 0 0">${(g=>g.label?'Saved with this check-in: '+g.label:'Log a period start to tag check-ins with your cycle phase.')(ciPhaseFor(td))}</p>
+   <button class="btn" style="width:100%;margin-top:10px">Save check-in</button></form>
    <p class="meta">Measure first thing in the morning: waist at the belly button, hips at the widest point. Same day each week, ideally the same cycle phase too.</p>
    ${lineSVG([{pts:avg7,col:'var(--p2)'},{pts:wa.map(([d,v])=>[parse(d).getTime(),v]),col:'var(--p4)'},{pts:hp.map(([d,v])=>[parse(d).getTime(),v]),col:'var(--p3)'}])}
    <div class="legend" style="margin-top:0"><span><i style="background:var(--p2)"></i>Weight (7-day average)</span><span><i style="background:var(--p4)"></i>Waist</span><span><i style="background:var(--p3)"></i>Hips</span></div>
    <table style="margin-top:10px"><tbody><tr><td>Weight</td><td>${ch(bw,'kg')}</td></tr><tr><td>Waist</td><td>${ch(wa,'cm')}</td></tr><tr><td>Hips</td><td>${ch(hp,'cm')}</td></tr></tbody></table>
+   ${ciHistoryHTML()}
    <p class="meta" style="margin-bottom:0">Waist down and weight steady means you're swapping fat for muscle. That's the goal.</p></section>`;
+}
+function ciHistoryHTML(){
+  const C=Object.keys(days).filter(d=>days[d]&&(days[d].waist||days[d].hip||days[d].ciPhase!=null)).sort();if(!C.length)return '';
+  const phOf=d=>{const dd=days[d];return dd.ciPhase!=null?dd.ciPhase:ciPhaseFor(d).phase};
+  const last=C[C.length-1],lp=phOf(last),prev=lp&&lp!=='hormonal'?C.slice(0,-1).reverse().find(d=>phOf(d)===lp):null;
+  let cmp='';if(prev){const dl=(k,u)=>{const a=parseFloat(days[prev][k]),b=parseFloat(days[last][k]);return isFinite(a)&&isFinite(b)?`${k==='bw'?'weight':k==='hip'?'hips':'waist'} ${b-a>=0?'+':''}${(b-a).toFixed(1)} ${u}`:''};
+    const parts=[dl('bw','kg'),dl('waist','cm'),dl('hip','cm')].filter(Boolean);
+    if(parts.length)cmp=`<div class="note"><b>Same-phase comparison.</b> Since your last ${PH[lp].label.toLowerCase()} check-in (${fmtDate(prev,{day:'numeric',month:'short'})}): ${parts.join(' · ')}.</div>`}
+  else if(lp&&PH[lp])cmp=`<p class="meta">Once you've checked in during another ${PH[lp].label.toLowerCase()} phase, you'll see a like-for-like comparison here. Water retention changes across the cycle, so same-phase numbers are the fairest.</p>`;
+  const v=(x)=>{const n=parseFloat(x);return isFinite(n)?String(Math.round(n*10)/10):'–'};
+  return `${cmp}<h3 style="font-size:15px;margin:14px 0 4px">Check-in history</h3><div class="scroll"><table class="citab"><thead><tr><th>Date</th><th style="text-align:left">Phase</th><th>kg</th><th>Waist</th><th>Hips</th></tr></thead><tbody>${C.slice(-10).reverse().map(d=>`<tr><td>${fmtDate(d,{day:'numeric',month:'short'})}</td><td style="text-align:left">${ciPhaseTag(days[d],d)}</td><td>${v(days[d].bw)}</td><td>${v(days[d].waist)}</td><td>${v(days[d].hip)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 /* ---- 3. progress photos (kept in this phone's browser storage, not in backups) ---- */
 const PDB=LOGKEY+'-photos';
@@ -1098,7 +1124,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{
   const f=e.target;
-  if(f.id==='cif'){const d=f.d.value||today(),x=day(d);['bw','waist','hip'].forEach(k=>{if(f[k].value.trim())x[k]=f[k].value.trim()});saveDay(d);render();toast('Check-in saved')}
+  if(f.id==='cif'){const d=f.d.value||today(),x=day(d);['bw','waist','hip'].forEach(k=>{if(f[k].value.trim())x[k]=f[k].value.trim()});const ph=ciPhaseFor(d);x.ciPhase=ph.phase;if(ph.n)x.ciDay=ph.n;else delete x.ciDay;saveDay(d);render();toast('Check-in saved'+(ph.label?' · '+ph.label:''))}
   else if(f.id==='shopadd'){shopAdd(f.n.value,0);saveSettings();drawShop();setTimeout(()=>{const i=$('#shopadd [name=n]');i&&i.focus()},0)}
 });
 
@@ -1170,6 +1196,37 @@ function wakeHTML(){const m=settings.wake||'off',ok='wakeLock' in navigator;
    <div class="chips">${[['off','Off'],['gym','Gym days (Today page)'],['always','Always while open']].map(([k,l])=>`<button class="chip${m===k?' on':''}" data-wake="${k}"${ok?'':' disabled'}>${l}</button>`).join('')}</div>
    <p class="meta" style="margin-bottom:0">Stops the screen dimming and locking while you train, so the rest timer and your sets stay visible. Uses a bit more battery. Switching apps or locking the phone yourself still works as normal.</p></section>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-wake]');if(!b)return;settings.wake=b.dataset.wake;wlAsked=b.dataset.wake!=='off';saveSettings();render();toast(b.dataset.wake==='off'?'Screen can sleep as normal':'Screen will stay awake')});
+
+/* ---- steps: comma-safe numbers, live bar, paste from clipboard, sync link (?steps=1234&date=YYYY-MM-DD) ---- */
+function stepsNum(v){const n=parseInt(String(v==null?'':v).replace(/[^\d]/g,''),10);return isFinite(n)?n:0}
+function stepsBarUpdate(v){const sg=(stepsNum(settings.stepGoal)||8000),n=stepsNum(v),b=$('#stbar'),t=$('#sttot');if(b)b.style.width=Math.min(100,n/sg*100).toFixed(0)+'%';if(t)t.textContent=n.toLocaleString()+' / '+sg.toLocaleString()}
+function setSteps(d,n,src){const x=day(d);x.steps=String(n);if(src)x.stepsSrc=src;saveDay(d)}
+document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.d==='steps')stepsBarUpdate(e.target.value)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act="pastesteps"],[data-act="copysynclink"],[data-act="stepgoal"]');if(!b)return;
+  if(b.dataset.act==='pastesteps'){if(!navigator.clipboard||!navigator.clipboard.readText){toast('Your browser can\'t read the clipboard. Type the number instead');return}
+    navigator.clipboard.readText().then(t=>{const m=String(t).replace(/(\d),(\d{3})/g,'$1$2').match(/\d+/);const n=m?+m[0]:0;if(!n||n>150000){toast('No step count found on the clipboard');return}setSteps(cur,n,'clipboard');render();toast(n.toLocaleString()+' steps added')}).catch(()=>toast('Clipboard access was blocked. Type the number instead'))}
+  else if(b.dataset.act==='copysynclink'){const u=location.origin+location.pathname+'?steps=';(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Sync link copied'),()=>toast('Couldn\'t copy. Long-press the link to copy it'))}
+});
+(function stepsFromURL(){try{const q=new URLSearchParams(location.search);if(!q.has('steps'))return;const n=stepsNum(q.get('steps')),d=/^\d{4}-\d{2}-\d{2}$/.test(q.get('date')||'')?q.get('date'):today();
+  if(n>0&&n<=150000){setSteps(d,n,'sync');cur=d;setTimeout(()=>toast(n.toLocaleString()+' steps synced'+(d===today()?'':' for '+fmtDate(d,{day:'numeric',month:'short'}))),400)}
+  history.replaceState(null,'',location.pathname)}catch(e){logErr(e.message,'stepsFromURL')}})();
+function stepSyncHTML(){const u=location.origin+location.pathname+'?steps=';
+  return `<section class="card"><h2>Step tracker</h2>
+   <label class="f">Daily step goal<input inputmode="numeric" data-set="stepGoal" value="${esc(settings.stepGoal||8000)}"></label>
+   <p class="meta">Samsung Health and Apple Health don't let websites read your steps directly, so the app gives you two ways in: the <b>Paste</b> button next to Steps on the Today page, and this sync link (add the number on the end):</p>
+   <p style="word-break:break-all;font-size:14px;margin:6px 0"><code>${esc(u)}8500</code></p><button class="btn ghost" style="width:100%" data-act="copysynclink">Copy sync link</button>
+   <details style="margin-top:12px"><summary style="cursor:pointer;min-height:32px;font-weight:600">iPhone (Apple Health): Shortcuts</summary><ol class="meta" style="padding-left:18px;margin:6px 0">
+    <li>Open <b>Shortcuts</b> → <b>+</b> → add <b>Find Health Samples</b>: type <b>Steps</b>, start date <b>is today</b>.</li>
+    <li>Add <b>Calculate Statistics</b>: <b>Sum</b> of Health Samples.</li>
+    <li>Add <b>Round Number</b>, then <b>Copy to Clipboard</b>.</li>
+    <li>Name it "Copy steps". Run it (or ask Siri), open the app and tap <b>Paste</b> next to Steps.</li></ol>
+    <p class="meta" style="margin:0">Using the app in Safari rather than from the Home Screen? Swap step 3's Copy for <b>Open URLs</b> with the sync link plus the rounded number. That fills it in by itself.</p></details>
+   <details style="margin-top:8px"><summary style="cursor:pointer;min-height:32px;font-weight:600">Android (Samsung Health)</summary><ol class="meta" style="padding-left:18px;margin:6px 0">
+    <li><b>Simple:</b> check today's steps in Samsung Health and type them in. The bar updates as you type.</li>
+    <li><b>Automatic (advanced):</b> in Samsung Health → Settings → <b>Health Connect</b>, allow steps to be shared. Then an automation app such as <b>Tasker</b> with the <b>Tasker Health Connect</b> plugin can read today's steps and open the sync link with the number, e.g. every evening. Android opens the link in this app and saves the steps.</li></ol></details></section>`}
+
+/* ---- energy: tap buttons instead of a slider (no accidental changes while scrolling) ---- */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-en]');if(!b)return;const d=day(cur),v=b.dataset.en;if(d.energy===v)delete d.energy;else d.energy=v;saveDay(cur);render()});
 
 render();
 
